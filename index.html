@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stained Glass SVG Math — Kerf Offset &amp; Half-Edge Geometry</title>
+  <meta name="description" content="Open-source JS geometry for stained glass SVGs: topological half-edge seams, 0.9mm foil kerf insets, &gt;195° concave fracture checks, and 96-DPI print tiling." />
+  <link rel="canonical" href="https://kaiyilu.github.io/stained-glass-svg-math/" />
+  <meta property="og:type" content="article" />
+  <meta property="og:title" content="Stained Glass SVG Math — Kerf Offset &amp; Half-Edge Geometry" />
+  <meta property="og:description" content="Zero-dependency JavaScript equations for single-stroke Cricut stained glass stencils, copper foil &amp; lead came kerf offsets, concave score-snap checks, and 96-DPI print tiling." />
+  <meta property="og:url" content="https://kaiyilu.github.io/stained-glass-svg-math/" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "TechArticle",
+        "headline": "Stained Glass SVG Computational Geometry: Half-Edge Deduplication, Copper Foil Kerf Offsets & Fracture Checks",
+        "description": "Engineering field guide and zero-dependency ES module for cut-ready stained glass SVG patterns, vinyl cutter kerf compensation, score-and-snap concavity analysis, and 96-DPI multi-page tiling.",
+        "author": {
+          "@type": "Person",
+          "name": "kaiyilu",
+          "url": "https://github.com/kaiyilu"
+        },
+        "url": "https://kaiyilu.github.io/stained-glass-svg-math/",
+        "proficiencyLevel": "Expert"
+      },
+      {
+        "@type": "SoftwareSourceCode",
+        "name": "stained-glass-svg-math",
+        "codeRepository": "https://github.com/kaiyilu/stained-glass-svg-math",
+        "programmingLanguage": "JavaScript",
+        "runtimePlatform": "Node.js & Browser ES Modules",
+        "license": "https://opensource.org/licenses/MIT"
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --line: #e2e8f0;
+      --accent: #0369a1;
+      --accent-dark: #0c4a6e;
+      --accent-soft: #f0f9ff;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --danger: #dc2626;
+      --ok: #15803d;
+      --code-bg: #0f172a;
+      --code-ink: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #0c4a6e 100%);
+      color: #f8fafc;
+      padding: 2.75rem 1.25rem;
+      border-bottom: 4px solid #38bdf8;
+    }
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+    .eyebrow {
+      color: #7dd3fc;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.45rem;
+    }
+    h1 {
+      margin: 0 0 0.65rem;
+      font-size: clamp(1.65rem, 3.5vw, 2.35rem);
+      line-height: 1.2;
+    }
+    header p {
+      margin: 0;
+      color: #cbd5e1;
+      max-width: 740px;
+      font-size: 0.98rem;
+    }
+    main {
+      padding: 2rem 1.25rem 3.5rem;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 1.5rem 1.65rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    h2 {
+      margin-top: 0;
+      font-size: 1.28rem;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 0.55rem;
+    }
+    h3 {
+      font-size: 1.02rem;
+      margin: 1.2rem 0 0.45rem;
+    }
+    pre {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      padding: 0.95rem 1.1rem;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      line-height: 1.5;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: #f1f5f9;
+      padding: 0.12rem 0.35rem;
+      border-radius: 4px;
+    }
+    pre code {
+      background: transparent;
+      padding: 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      margin: 0.9rem 0;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--line);
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+    }
+    .diagram-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .diagram-box {
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0.9rem;
+      text-align: center;
+    }
+    .diagram-box figcaption {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 0.45rem;
+    }
+    .verifier-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 720px) {
+      .verifier-grid { grid-template-columns: 1fr; }
+    }
+    .controls {
+      display: grid;
+      gap: 0.75rem;
+    }
+    .field label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 0.25rem;
+      color: var(--ink);
+    }
+    .field select, .field input {
+      width: 100%;
+      padding: 0.5rem 0.65rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      background: #fff;
+      color: var(--ink);
+    }
+    .field-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.65rem;
+    }
+    .svg-stage {
+      background: #0f172a;
+      border-radius: 12px;
+      padding: 0.85rem;
+      text-align: center;
+      color: #cbd5e1;
+    }
+    .metrics-list {
+      margin-top: 0.8rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+      text-align: left;
+    }
+    .metric-pill {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+    }
+    .metric-pill small {
+      display: block;
+      font-size: 0.72rem;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .metric-pill strong {
+      font-size: 0.92rem;
+      color: #f8fafc;
+    }
+    .status-banner {
+      margin-top: 0.7rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-align: left;
+    }
+    .status-ok {
+      background: rgba(21, 128, 61, 0.2);
+      border: 1px solid #22c55e;
+      color: #bbf7d0;
+    }
+    .status-warn {
+      background: rgba(220, 38, 38, 0.22);
+      border: 1px solid #f87171;
+      color: #fecaca;
+    }
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 0.85rem;
+      margin-top: 1rem;
+    }
+    .tool-card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background: var(--accent-soft);
+      border: 1px solid #bae6fd;
+      border-radius: 10px;
+      padding: 0.9rem 1.05rem;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .tool-card:hover {
+      border-color: #0284c7;
+      transform: translateY(-1px);
+    }
+    .tool-card strong {
+      display: block;
+      color: var(--accent-dark);
+      font-size: 0.95rem;
+      margin-bottom: 0.25rem;
+    }
+    .tool-card span {
+      display: block;
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+    footer {
+      text-align: center;
+      padding: 1.5rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+      border-top: 1px solid var(--line);
+    }
+    a { color: var(--accent); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="eyebrow">Open-Source Computational Geometry &amp; Fabrication Reference</div>
+      <h1>Stained Glass SVG Math: Half-Edge Seams, Copper Foil Kerf &amp; Fracture Checks</h1>
+      <p>Zero-dependency browser &amp; Node.js equations that bridge digital vector tracing with physical stained glass fabrication: topological seam deduplication for Cricut stencils, miter-limited foil/came kerf offsets, concave score-snap diagnostics, and 96-DPI multi-page registration.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section>
+      <h2>Interactive Kerf, Concavity &amp; 96-DPI Print Verifier</h2>
+      <p>Powered directly by <a href="https://github.com/kaiyilu/stained-glass-svg-math/blob/main/glass-geometry.mjs"><code>glass-geometry.mjs</code></a> in your browser. Toggle glass piece geometry and foil/came blade presets to inspect vertex bisector insets, reflex fracture warnings, and tiled home-printer pagination.</p>
+
+      <div class="verifier-grid">
+        <div class="controls">
+          <div class="field">
+            <label for="shapeSelect">Sample Glass Piece Geometry (mm)</label>
+            <select id="shapeSelect">
+              <option value="convex">Cathedral Arch Quad (Convex — Hand-Score Safe)</option>
+              <option value="crescent">Crescent Pocket (208° Reflex — Grinder Relief)</option>
+              <option value="lnotch" selected>Deep L-Notch (270° Reflex — Fracture Hazard)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="kerfSelect">Pattern Shear / Channel Kerf Allowance</label>
+            <select id="kerfSelect">
+              <option value="copper-foil-standard" selected>7/32" Standard Copper Foil (0.90 mm / 0.036" total)</option>
+              <option value="copper-foil-heavy">1/4" Heavy Foil / Wavy Glass (1.20 mm / 0.047" total)</option>
+              <option value="lead-came">5/64" Lead Came Heart (2.00 mm / 0.079" total)</option>
+              <option value="mosaic-grout">3/32" Mosaic Grout Line (2.40 mm / 0.095" total)</option>
+            </select>
+          </div>
+          <div class="field-pair">
+            <div class="field">
+              <label for="piecesAcross">Pieces Across Window Width</label>
+              <input id="piecesAcross" type="number" min="2" max="40" value="14" />
+            </div>
+            <div class="field">
+              <label for="paperSelect">Home Printer Tiling Sheet</label>
+              <select id="paperSelect">
+                <option value="letter" selected>US Letter (8.5" &times; 11")</option>
+                <option value="a4">ISO A4 (210 &times; 297 mm)</option>
+                <option value="tabloid">Tabloid (11" &times; 17")</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-pair">
+            <div class="field">
+              <label for="panelW">Full Pattern Width (in)</label>
+              <input id="panelW" type="number" min="4" max="48" step="0.5" value="16" />
+            </div>
+            <div class="field">
+              <label for="panelH">Full Pattern Height (in)</label>
+              <input id="panelH" type="number" min="4" max="60" step="0.5" value="20" />
+            </div>
+          </div>
+        </div>
+
+        <div class="svg-stage">
+          <svg id="previewSvg" viewBox="-12 -12 124 114" width="100%" height="215" role="img" aria-label="Kerf inset and concave vertex fracture diagram"></svg>
+          <div id="fractureBanner" class="status-banner status-warn"></div>
+          <div class="metrics-list">
+            <div class="metric-pill">
+              <small>Per-Piece Inset</small>
+              <strong id="outInset">0.45 mm (0.0177")</strong>
+            </div>
+            <div class="metric-pill">
+              <small>Zero-Gap Panel Creep</small>
+              <strong id="outCreep">+11.7 mm (+0.461")</strong>
+            </div>
+            <div class="metric-pill">
+              <small>Max Interior Angle</small>
+              <strong id="outAngle">270° (Throat 24 mm)</strong>
+            </div>
+            <div class="metric-pill">
+              <small>96-DPI ViewBox &amp; Tiles</small>
+              <strong id="outTiles">1536&times;1920 &bull; 9 pages</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>1. Topological Shared Half-Edge Extraction (Stopping Cricut Double-Cuts)</h2>
+      <p>Standard raster-to-SVG tracers contour each color region independently. Every interior solder line between region <code>A</code> and region <code>B</code> is emitted twice: once clockwise for <code>A</code> and once counter-clockwise for <code>B</code>. On a Cricut Maker or laser cutter slicing adhesive vinyl stencils, double-stroking shared edges shreds narrow <code>0.9 mm</code> stencil bridges.</p>
+
+      <div class="diagram-row">
+        <figure class="diagram-box">
+          <svg viewBox="0 0 220 110" width="100%" height="105" aria-label="Naive double-stroked adjacent polygons">
+            <rect x="20" y="15" width="84" height="80" fill="#e0f2fe" stroke="#dc2626" stroke-width="3" />
+            <rect x="112" y="15" width="84" height="80" fill="#fef3c7" stroke="#dc2626" stroke-width="3" />
+            <line x1="104" y1="12" x2="104" y2="98" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="4 3" />
+            <line x1="112" y1="12" x2="112" y2="98" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="4 3" />
+            <text x="62" y="59" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">Piece A</text>
+            <text x="154" y="59" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">Piece B</text>
+          </svg>
+          <figcaption><strong>Naive Region Trace:</strong> 12 directed edges — center seam cut twice by plotter blade.</figcaption>
+        </figure>
+        <figure class="diagram-box">
+          <svg viewBox="0 0 220 110" width="100%" height="105" aria-label="Deduplicated half-edge graph with T-junctions">
+            <rect x="25" y="15" width="170" height="80" fill="#f0fdf4" stroke="#0f172a" stroke-width="2.5" />
+            <line x1="110" y1="15" x2="110" y2="95" stroke="#0284c7" stroke-width="3" />
+            <circle cx="110" cy="15" r="4.5" fill="#d97706" />
+            <circle cx="110" cy="95" r="4.5" fill="#d97706" />
+            <text x="67" y="59" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">Loop A</text>
+            <text x="152" y="59" font-size="12" font-weight="700" text-anchor="middle" fill="#0f172a">Loop B</text>
+          </svg>
+          <figcaption><strong>Half-Edge Graph:</strong> 1 single-stroke interior seam locked at degree-3 junctions.</figcaption>
+        </figure>
+      </div>
+
+      <pre><code>// Canonical undirected edge key collapses opposite directed half-edges (u -> v) &amp; (v -> u)
+const forward = sx &lt; ex || (sx === ex &amp;&amp; sy &lt; ey);
+const edgeKey = forward ? `${sx},${sy}|${ex},${ey}` : `${ex},${ey}|${sx},${sy}`;
+
+// Lock topological junctions (degree !== 2) before Ramer-Douglas-Peucker simplification
+// so 3-way and 4-way solder joints remain 100% watertight without T-cracks.</code></pre>
+    </section>
+
+    <section>
+      <h2>2. Copper Foil &amp; Lead Came Kerf Polygon Offset Math</h2>
+      <p>Wrapping glass edges in <code>7/32"</code> copper foil tape plus capillary solder tinning adds roughly <code>0.90 mm</code> (<code>0.036"</code>) per joint. Cutting 14 pieces across a window panel from uncompensated zero-gap lines pushes the soldered panel <code>13 &times; 0.90 mm = 11.7 mm</code> (<code>0.461"</code> — nearly half an inch) past its wood frame.</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Construction Technique</th>
+            <th>Total Seam Kerf</th>
+            <th>Per-Piece Inward Inset</th>
+            <th>Physical Shop Equivalent</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Standard Copper Foil (<code>7/32"</code>)</td>
+            <td><code>0.90 mm</code> (<code>0.0354"</code>)</td>
+            <td><code>0.45 mm</code> (<code>0.0177"</code>)</td>
+            <td>3-bladed foil pattern shears (<code>0.036"</code> center strip)</td>
+          </tr>
+          <tr>
+            <td>Heavy Foil / Wavy Architectural</td>
+            <td><code>1.20 mm</code> (<code>0.0472"</code>)</td>
+            <td><code>0.60 mm</code> (<code>0.0236"</code>)</td>
+            <td><code>1/4"</code> wide heavy foil + textured glass relief</td>
+          </tr>
+          <tr>
+            <td>Traditional Lead Came</td>
+            <td><code>2.00 mm</code> (<code>0.0787"</code>)</td>
+            <td><code>1.00 mm</code> (<code>0.0394"</code>)</td>
+            <td><code>5/64"</code> H-came &amp; U-came heart thickness</td>
+          </tr>
+          <tr>
+            <td>Glass-on-Glass Mosaic</td>
+            <td><code>2.40 mm</code> (<code>0.0945"</code>)</td>
+            <td><code>1.20 mm</code> (<code>0.0472"</code>)</td>
+            <td><code>3/32"</code> sanded grout joint clearance</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <pre><code>// Winding-invariant inward normal via signed shoelace orientation s = sign(Area_signed)
+// Works identically in SVG y-down (CW > 0) and Cartesian y-up (CCW > 0):
+const nx = orientation * -ty;
+const ny = orientation * tx;
+
+// Offset edge intersection Q0 + u*t0 = Q1 + v*t1 with miter-limit clamp (L_max = 3.0 * d)
+const denom = prev.tx * curr.ty - prev.ty * curr.tx;
+const u = ((q1x - q0x) * curr.ty - (q1y - q0y) * curr.tx) / denom;</code></pre>
+    </section>
+
+    <section>
+      <h2>3. Score-and-Snap Concavity &amp; Narrow-Waist Fracture Physics</h2>
+      <p>Unlike laser-cut acrylic or CNC plywood, hand-scored stained glass fractures along continuous tension lines. When an inside polygon vertex has a reflex interior angle exceeding <code>195°</code>—or narrows to a high-aspect waist—running pliers propagate the crack straight across the piece rather than turning the corner.</p>
+
+      <pre><code>// Winding-invariant interior angle in (0°, 360°) at vertex P_i:
+const turn = orientation * (bx * ay - by * ax);
+const dot  = ax * bx + ay * by;
+const angleDeg = ((Math.atan2(turn, dot) + 2 * Math.PI) % (2 * Math.PI)) * (180 / Math.PI);
+
+// Classification:
+//   &le; 195° : Safe carbide hand score + running/grozing pliers
+// 195°–225° : Score shallow crescent relief arcs + grind flush on diamond bit
+//   &gt; 225° : Split with a structural solder seam or cut on a diamond ring saw</code></pre>
+    </section>
+
+    <section>
+      <h2>4. 96-DPI True-Scale SVGs, Multi-Page Tiling &amp; Suncatcher Hanging Seams</h2>
+      <p>Omitting physical units on an <code>&lt;svg&gt;</code> root leaves desktop printers and vinyl cutters guessing between <code>72 DPI</code>, <code>90 DPI</code>, and <code>96 DPI</code>. Locking root dimensions in inches while scaling <code>viewBox</code> at <code>96 CSS px/in</code> guarantees exact <code>1:1</code> output across Cricut Design Space, LightBurn, and browser print engines:</p>
+
+      <pre><code>&lt;svg xmlns="http://www.w3.org/2000/svg" width="16in" height="20in" viewBox="0 0 1536 1920"&gt;
+
+// US Letter (8.5x11", 0.5" margin => 7.5x10" printable, 0.375" glue overlap => 7.125x9.625" step)
+// Suncatcher structural rule: NEVER solder jump rings solely to outer edge foil —
+// anchor wire tails into upper interior solder seams straddling horizontal center of mass.</code></pre>
+    </section>
+
+    <section>
+      <h2>5. Interactive Browser Implementations</h2>
+      <p>All five production web tools below implement these client-side geometry pipelines directly in the browser with zero account signup and instant true-scale SVG / PDF export:</p>
+
+      <div class="tool-grid">
+        <a class="tool-card" href="https://stainedglasspatterngenerator.com/">
+          <strong>Stained Glass Pattern Generator &rarr;</strong>
+          <span>Full interactive studio with numbered pieces, copper foil / lead came kerf presets, and tiled 1:1 print sheets.</span>
+        </a>
+        <a class="tool-card" href="https://stainedglasspatterngenerator.com/photo-to-stained-glass-pattern/">
+          <strong>Photo to Stained Glass Pattern Converter &rarr;</strong>
+          <span>Edge-preserving region segmentation, sliver suppression, and concave cut-difficulty highlighting from any photo.</span>
+        </a>
+        <a class="tool-card" href="https://stainedglasspatterngenerator.com/svg-stained-glass-pattern-generator/">
+          <strong>SVG Stained Glass Pattern &amp; Cricut Stencil Generator &rarr;</strong>
+          <span>Deduplicated single-stroke cut paths and kerf-compensated island stencils for Cricut, Silhouette, and lasers.</span>
+        </a>
+        <a class="tool-card" href="https://stainedglasspatterngenerator.com/suncatcher-stained-glass-patterns/">
+          <strong>Suncatcher Stained Glass Pattern Maker &rarr;</strong>
+          <span>Round, oval, diamond &amp; botanical suncatcher templates with structural top-seam jump-ring placement checks.</span>
+        </a>
+        <a class="tool-card" href="https://stainedglasspatterngenerator.com/stained-glass-cost-calculator/">
+          <strong>Stained Glass Material &amp; Pricing Calculator &rarr;</strong>
+          <span>Sheet glass waste allowance, double-sided copper foil footage, 60/40 solder weight, and studio retail pricing.</span>
+        </a>
+      </div>
+    </section>
+
+    <section>
+      <h2>6. Run the Open-Source CLI &amp; Unit Test Suite</h2>
+      <p>Clone <a href="https://github.com/kaiyilu/stained-glass-svg-math">github.com/kaiyilu/stained-glass-svg-math</a> and run the zero-dependency Node.js test suite (Node 18+):</p>
+      <pre><code>git clone https://github.com/kaiyilu/stained-glass-svg-math.git
+cd stained-glass-svg-math
+node --test
+node glass-geometry.mjs</code></pre>
+    </section>
+  </main>
+
+  <footer>
+    MIT Licensed Computational Geometry Reference &bull; Source on <a href="https://github.com/kaiyilu/stained-glass-svg-math">GitHub (kaiyilu/stained-glass-svg-math)</a>
+  </footer>
+
+  <script type="module">
+    import {
+      foilAllowanceMm,
+      estimateUncompensatedPanelGrowth,
+      computeKerfInsetPolygon,
+      detectConcaveAngles,
+      inchesToSvgUnits,
+      computeTiledPrintPages,
+    } from "./glass-geometry.mjs";
+
+    const SHAPES = {
+      convex: [
+        { x: 10, y: 12 },
+        { x: 90, y: 8 },
+        { x: 96, y: 78 },
+        { x: 14, y: 84 },
+      ],
+      crescent: [
+        { x: 8, y: 10 },
+        { x: 94, y: 10 },
+        { x: 94, y: 82 },
+        { x: 51, y: 63 },
+        { x: 8, y: 82 },
+      ],
+      lnotch: [
+        { x: 8, y: 8 },
+        { x: 92, y: 8 },
+        { x: 92, y: 32 },
+        { x: 32, y: 32 },
+        { x: 32, y: 88 },
+        { x: 8, y: 88 },
+      ],
+    };
+
+    const shapeSelect = document.getElementById("shapeSelect");
+    const kerfSelect = document.getElementById("kerfSelect");
+    const piecesAcross = document.getElementById("piecesAcross");
+    const paperSelect = document.getElementById("paperSelect");
+    const panelW = document.getElementById("panelW");
+    const panelH = document.getElementById("panelH");
+    const previewSvg = document.getElementById("previewSvg");
+    const fractureBanner = document.getElementById("fractureBanner");
+
+    function renderVerifier() {
+      const basePoly = SHAPES[shapeSelect.value] || SHAPES.lnotch;
+      const spec = foilAllowanceMm(kerfSelect.value);
+      // Exaggerate visual inset 4x on diagram for crisp visual inspection while reporting exact mm
+      const visualInset = computeKerfInsetPolygon(basePoly, {
+        insetDistance: spec.perPieceInsetMm * 4.5,
+      });
+      const fracture = detectConcaveAngles(basePoly);
+      const creep = estimateUncompensatedPanelGrowth({
+        pieceCountAcross: Number(piecesAcross.value) || 12,
+        preset: kerfSelect.value,
+      });
+      const wIn = Math.max(2, Number(panelW.value) || 16);
+      const hIn = Math.max(2, Number(panelH.value) || 20);
+      const tiles = computeTiledPrintPages({
+        patternWidthIn: wIn,
+        patternHeightIn: hIn,
+        paper: paperSelect.value,
+      });
+
+      const origPoints = basePoly.map((p) => `${p.x},${p.y}`).join(" ");
+      const reflexMarkers = fracture.reflexVertices
+        .map(
+          (rv) => `
+          <circle cx="${rv.x}" cy="${rv.y}" r="5.5" fill="#ef4444" stroke="#fff" stroke-width="1.5" />
+          <text x="${rv.x + 8}" y="${rv.y + 14}" fill="#fca5a5" font-size="8.5" font-weight="700">${rv.interiorAngleDeg}° reflex</text>
+        `
+        )
+        .join("");
+
+      previewSvg.innerHTML = `
+        <polygon points="${origPoints}" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="3.5 2.5" />
+        <polygon points="${visualInset.svgPolygonPoints}" fill="rgba(56, 189, 248, 0.22)" stroke="#38bdf8" stroke-width="2.2" />
+        ${reflexMarkers}
+        <text x="50" y="100" text-anchor="middle" fill="#94a3b8" font-size="7.5">Dashed: Zero-gap seam • Solid cyan: Kerf-inset glass template (4.5× visual zoom)</text>
+      `;
+
+      if (fracture.isSafeHandScore) {
+        fractureBanner.className = "status-banner status-ok";
+        fractureBanner.textContent = `Hand-Score Safe: Max angle ${fracture.maxInteriorAngleDeg}° (≤ 195°) — standard carbide wheel + running pliers.`;
+      } else {
+        fractureBanner.className = "status-banner status-warn";
+        const tool = fracture.reflexVertices[0]?.recommendedTool === "ring-saw-or-split-seam"
+          ? "Split seam at notch or use diamond ring saw"
+          : "Score relief arcs + finish on diamond grinder";
+        fractureBanner.textContent = `Fracture Alert (${fracture.maxInteriorAngleDeg}°): ${tool}.`;
+      }
+
+      document.getElementById("outInset").textContent = `${spec.perPieceInsetMm} mm (${spec.perPieceInsetInches}")`;
+      document.getElementById("outCreep").textContent = `+${creep.growthMm} mm (+${creep.growthInches}")`;
+      const throatTxt = fracture.reflexVertices[0]
+        ? `Throat ${fracture.reflexVertices[0].throatWidth} mm`
+        : `Aspect ${fracture.caliperAspectRatio}×`;
+      document.getElementById("outAngle").textContent = `${fracture.maxInteriorAngleDeg}° (${throatTxt})`;
+      document.getElementById("outTiles").textContent = `${Math.round(inchesToSvgUnits(wIn))}×${Math.round(inchesToSvgUnits(hIn))} • ${tiles.totalPages} pg`;
+    }
+
+    [shapeSelect, kerfSelect, piecesAcross, paperSelect, panelW, panelH].forEach((el) => {
+      el.addEventListener("input", renderVerifier);
+      el.addEventListener("change", renderVerifier);
+    });
+    renderVerifier();
+  </script>
+</body>
+</html>

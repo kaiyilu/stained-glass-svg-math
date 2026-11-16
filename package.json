@@ -1,0 +1,23 @@
+{
+  "name": "stained-glass-svg-math",
+  "version": "1.0.0",
+  "description": "Zero-dependency computational geometry for cut-ready stained glass SVG patterns: topological half-edge deduplication, copper foil & lead came kerf polygon offsets, concave score-fracture checks, and 96-DPI print/suncatcher seam solvers.",
+  "type": "module",
+  "main": "glass-geometry.mjs",
+  "scripts": {
+    "test": "node --test",
+    "demo": "node glass-geometry.mjs"
+  },
+  "keywords": [
+    "stained-glass",
+    "svg-geometry",
+    "half-edge",
+    "polygon-offset",
+    "kerf-compensation",
+    "copper-foil",
+    "lead-came",
+    "cricut-svg",
+    "computational-geometry"
+  ],
+  "license": "MIT"
+}
