@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Stained Glass SVG Math — Kerf Offset &amp; Half-Edge Geometry</title>
-  <meta name="description" content="Open-source JS geometry for stained glass SVGs: topological half-edge seams, 0.9mm foil kerf insets, &gt;195° concave fracture checks, and 96-DPI print tiling." />
+  <meta name="description" content="Open-source JS geometry for stained glass SVGs: topological half-edge seams, 0.80mm foil kerf insets, &gt;195° concave fracture checks, and 96-DPI print tiling." />
   <link rel="canonical" href="https://kaiyilu.github.io/stained-glass-svg-math/" />
   <meta property="og:type" content="article" />
   <meta property="og:title" content="Stained Glass SVG Math — Kerf Offset &amp; Half-Edge Geometry" />
@@ -132,11 +132,21 @@
       background: transparent;
       padding: 0;
     }
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin: 0.9rem 0;
+    }
     table {
       width: 100%;
       border-collapse: collapse;
       font-size: 0.9rem;
       margin: 0.9rem 0;
+    }
+    .table-scroll table {
+      margin: 0;
+      min-width: 520px;
     }
     th, td {
       text-align: left;
@@ -316,9 +326,11 @@
           <div class="field">
             <label for="kerfSelect">Pattern Shear / Channel Kerf Allowance</label>
             <select id="kerfSelect">
-              <option value="copper-foil-standard" selected>7/32" Standard Copper Foil (0.90 mm / 0.036" total)</option>
-              <option value="copper-foil-heavy">1/4" Heavy Foil / Wavy Glass (1.20 mm / 0.047" total)</option>
-              <option value="lead-came">5/64" Lead Came Heart (2.00 mm / 0.079" total)</option>
+              <option value="cartoon-centerline">Cartoon Centerline (0.00 mm / Uncut Layout)</option>
+              <option value="copper-foil-standard" selected>Standard Copper Foil Shears (0.80 mm / 1/32" total)</option>
+              <option value="copper-foil-heavy">Heavy Foil / Ripple Glass (1.20 mm / 3/64" total)</option>
+              <option value="lead-came-standard">Standard Lead Came Heart (1.60 mm / 1/16" total)</option>
+              <option value="lead-came">Heavy Lead Came Heart (1.80 mm / 0.071" total)</option>
               <option value="mosaic-grout">3/32" Mosaic Grout Line (2.40 mm / 0.095" total)</option>
             </select>
           </div>
@@ -354,11 +366,11 @@
           <div class="metrics-list">
             <div class="metric-pill">
               <small>Per-Piece Inset</small>
-              <strong id="outInset">0.45 mm (0.0177")</strong>
+              <strong id="outInset">0.40 mm (0.0157")</strong>
             </div>
             <div class="metric-pill">
               <small>Zero-Gap Panel Creep</small>
-              <strong id="outCreep">+11.7 mm (+0.461")</strong>
+              <strong id="outCreep">+10.4 mm (+0.409")</strong>
             </div>
             <div class="metric-pill">
               <small>Max Interior Angle</small>
@@ -375,7 +387,7 @@
 
     <section>
       <h2>1. Topological Shared Half-Edge Extraction (Stopping Cricut Double-Cuts)</h2>
-      <p>Standard raster-to-SVG tracers contour each color region independently. Every interior solder line between region <code>A</code> and region <code>B</code> is emitted twice: once clockwise for <code>A</code> and once counter-clockwise for <code>B</code>. On a Cricut Maker or laser cutter slicing adhesive vinyl stencils, double-stroking shared edges shreds narrow <code>0.9 mm</code> stencil bridges.</p>
+      <p>Standard raster-to-SVG tracers contour each color region independently. Every interior solder line between region <code>A</code> and region <code>B</code> is emitted twice: once clockwise for <code>A</code> and once counter-clockwise for <code>B</code>. On a Cricut Maker or laser cutter slicing adhesive vinyl stencils, double-stroking shared edges shreds narrow <code>0.80 mm</code> stencil bridges.</p>
 
       <div class="diagram-row">
         <figure class="diagram-box">
@@ -412,44 +424,58 @@ const edgeKey = forward ? `${sx},${sy}|${ex},${ey}` : `${ex},${ey}|${sx},${sy}`;
 
     <section>
       <h2>2. Copper Foil &amp; Lead Came Kerf Polygon Offset Math</h2>
-      <p>Wrapping glass edges in <code>7/32"</code> copper foil tape plus capillary solder tinning adds roughly <code>0.90 mm</code> (<code>0.036"</code>) per joint. Cutting 14 pieces across a window panel from uncompensated zero-gap lines pushes the soldered panel <code>13 &times; 0.90 mm = 11.7 mm</code> (<code>0.461"</code> — nearly half an inch) past its wood frame.</p>
+      <p>Wrapping glass edges in <code>7/32"</code> or <code>1/4"</code> copper foil tape plus capillary solder tinning adds roughly <code>0.80 mm</code> (<code>1/32"</code>) per joint. Cutting 14 pieces across a window panel from uncompensated zero-gap lines pushes the soldered panel <code>13 &times; 0.80 mm = 10.4 mm</code> (<code>0.409"</code> — over 3/8 inch) past its wood or zinc frame.</p>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Construction Technique</th>
-            <th>Total Seam Kerf</th>
-            <th>Per-Piece Inward Inset</th>
-            <th>Physical Shop Equivalent</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Standard Copper Foil (<code>7/32"</code>)</td>
-            <td><code>0.90 mm</code> (<code>0.0354"</code>)</td>
-            <td><code>0.45 mm</code> (<code>0.0177"</code>)</td>
-            <td>3-bladed foil pattern shears (<code>0.036"</code> center strip)</td>
-          </tr>
-          <tr>
-            <td>Heavy Foil / Wavy Architectural</td>
-            <td><code>1.20 mm</code> (<code>0.0472"</code>)</td>
-            <td><code>0.60 mm</code> (<code>0.0236"</code>)</td>
-            <td><code>1/4"</code> wide heavy foil + textured glass relief</td>
-          </tr>
-          <tr>
-            <td>Traditional Lead Came</td>
-            <td><code>2.00 mm</code> (<code>0.0787"</code>)</td>
-            <td><code>1.00 mm</code> (<code>0.0394"</code>)</td>
-            <td><code>5/64"</code> H-came &amp; U-came heart thickness</td>
-          </tr>
-          <tr>
-            <td>Glass-on-Glass Mosaic</td>
-            <td><code>2.40 mm</code> (<code>0.0945"</code>)</td>
-            <td><code>1.20 mm</code> (<code>0.0472"</code>)</td>
-            <td><code>3/32"</code> sanded grout joint clearance</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll" role="region" aria-label="Copper foil and lead came kerf allowance table" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>Construction Technique</th>
+              <th>Total Seam Kerf</th>
+              <th>Per-Piece Inward Inset</th>
+              <th>Physical Shop Equivalent</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Cartoon Centerline (Uncut Layout)</td>
+              <td><code>0.00 mm</code> (<code>0.0000"</code>)</td>
+              <td><code>0.00 mm</code> (<code>0.0000"</code>)</td>
+              <td>Benchtop assembly map beneath clear layout glass</td>
+            </tr>
+            <tr>
+              <td>Standard Copper Foil (<code>7/32"</code> / <code>1/4"</code>)</td>
+              <td><code>0.80 mm</code> (<code>0.0315"</code>)</td>
+              <td><code>0.40 mm</code> (<code>0.0157"</code>)</td>
+              <td>3-bladed foil pattern shears (<code>1/32"</code> center strip)</td>
+            </tr>
+            <tr>
+              <td>Heavy Foil / Ripple Glass</td>
+              <td><code>1.20 mm</code> (<code>0.0472"</code>)</td>
+              <td><code>0.60 mm</code> (<code>0.0236"</code>)</td>
+              <td><code>3/64"</code> heavy foil + textured ripple glass relief</td>
+            </tr>
+            <tr>
+              <td>Standard Lead Came (<code>1/16"</code> Heart)</td>
+              <td><code>1.60 mm</code> (<code>0.0630"</code>)</td>
+              <td><code>0.80 mm</code> (<code>0.0315"</code>)</td>
+              <td><code>1/16"</code> standard hobby &amp; residential H-came heart</td>
+            </tr>
+            <tr>
+              <td>Heavy Lead Came (<code>0.071"</code> Heart)</td>
+              <td><code>1.80 mm</code> (<code>0.0709"</code>)</td>
+              <td><code>0.90 mm</code> (<code>0.0354"</code>)</td>
+              <td><code>0.071"</code> heavy structural H-came &amp; U-came heart</td>
+            </tr>
+            <tr>
+              <td>Glass-on-Glass Mosaic</td>
+              <td><code>2.40 mm</code> (<code>0.0945"</code>)</td>
+              <td><code>1.20 mm</code> (<code>0.0472"</code>)</td>
+              <td><code>3/32"</code> sanded grout joint clearance</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <pre><code>// Winding-invariant inward normal via signed shoelace orientation s = sign(Area_signed)
 // Works identically in SVG y-down (CW > 0) and Cartesian y-up (CCW > 0):
@@ -602,9 +628,14 @@ node glass-geometry.mjs</code></pre>
         )
         .join("");
 
+      const insetPolygonSvg =
+        !visualInset.collapsed && visualInset.svgPolygonPoints
+          ? `<polygon points="${visualInset.svgPolygonPoints}" fill="rgba(56, 189, 248, 0.22)" stroke="#38bdf8" stroke-width="2.2" />`
+          : "";
+
       previewSvg.innerHTML = `
         <polygon points="${origPoints}" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="3.5 2.5" />
-        <polygon points="${visualInset.svgPolygonPoints}" fill="rgba(56, 189, 248, 0.22)" stroke="#38bdf8" stroke-width="2.2" />
+        ${insetPolygonSvg}
         ${reflexMarkers}
         <text x="50" y="100" text-anchor="middle" fill="#94a3b8" font-size="7.5">Dashed: Zero-gap seam • Solid cyan: Kerf-inset glass template (4.5× visual zoom)</text>
       `;

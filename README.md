@@ -12,8 +12,8 @@ Zero-dependency JavaScript / Node.js computational geometry solvers for converti
 
 Standard raster-to-SVG tracers (`potrace`, `imagetracerjs`, Illustrator Image Trace) assume ink on screen rather than `3 mm` cathedral glass, copper foil tape, and carbide scoring wheels:
 
-1. **Double-Cut Stencil Seams**: Tracing each color region independently emits two overlapping paths along every shared interior border. Vinyl plotters (Cricut Maker, Silhouette Cameo) and $\text{CO}_2$ lasers slice every `0.9 mm` stencil bridge twice, lifting and shredding adhesive vinyl.
-2. **Cumulative Panel Creep ("Frame Overshoot")**: Wrapping glass edges in `7/32"` copper foil plus capillary solder adds $\approx 0.90\text{ mm}$ (`0.036"`) per joint. Cutting 14 pieces across a window panel from zero-gap paths expands the soldered panel by $13 \times 0.90\text{ mm} = 11.7\text{ mm}$ (`0.461"`, nearly half an inch) past its wood or zinc frame.
+1. **Double-Cut Stencil Seams**: Tracing each color region independently emits two overlapping paths along every shared interior border. Vinyl plotters (Cricut Maker, Silhouette Cameo) and $\text{CO}_2$ lasers slice every `0.80 mm` stencil bridge twice, lifting and shredding adhesive vinyl.
+2. **Cumulative Panel Creep ("Frame Overshoot")**: Wrapping glass edges in `7/32"` or `1/4"` copper foil plus capillary solder adds roughly `0.80 mm` (`1/32"` / `0.0315"`) per joint. Cutting 14 pieces across a window panel from zero-gap paths expands the soldered panel by $13 \times 0.80\text{ mm} = 10.4\text{ mm}$ (`0.409"`, over 3/8 inch) past its wood or zinc frame.
 3. **Impossible Inside Concave Scores**: Hand-scored glass breaks along straight tension lines. Any polygon piece with an interior reflex angle $> 195^\circ$ (such as a deep `270°` L-notch) or a narrow waist throat will snap straight across the waist under running pliers unless relieved with a diamond grinder or ring saw.
 4. **Arbitrary Pixel Scaling & Unsafe Hanging Rings**: Exporting `<svg width="800" height="1000">` without physical inch units causes Cricut Design Space and desktop printers to guess `72` vs `96 DPI`, while soldering suncatcher jump rings onto outer edge foil leads to adhesive peel failure.
 
@@ -39,9 +39,11 @@ Adjacent edges offset by $d_i = \text{kerf} / 2$ intersect at $Q_{i-1} + u\,\hat
 
 | Technique Preset | Total Seam Kerf | Per-Piece Inset ($d$) | Physical Shop Equivalent |
 | :--- | :--- | :--- | :--- |
-| `copper-foil-standard` | `0.90 mm` (`0.0354"`) | `0.45 mm` (`0.0177"`) | `0.036"` 3-bladed copper foil pattern shears |
-| `copper-foil-heavy` | `1.20 mm` (`0.0472"`) | `0.60 mm` (`0.0236"`) | `1/4"` heavy foil / textured architectural glass |
-| `lead-came` | `2.00 mm` (`0.0787"`) | `1.00 mm` (`0.0394"`) | `5/64"` H-lead came heart allowance |
+| `cartoon-centerline` | `0.00 mm` (`0.0000"`) | `0.00 mm` (`0.0000"`) | Uncut bench assembly cartoon layout |
+| `copper-foil-standard` | `0.80 mm` (`0.0315"`) | `0.40 mm` (`0.0157"`) | `1/32"` 3-bladed copper foil pattern shears |
+| `copper-foil-heavy` | `1.20 mm` (`0.0472"`) | `0.60 mm` (`0.0236"`) | `3/64"` heavy foil / ripple & textured glass |
+| `lead-came-standard` | `1.60 mm` (`0.0630"`) | `0.80 mm` (`0.0315"`) | `1/16"` standard H-channel lead came heart |
+| `lead-came` | `1.80 mm` (`0.0709"`) | `0.90 mm` (`0.0354"`) | `0.071"` heavy H-channel lead came heart |
 | `mosaic-grout` | `2.40 mm` (`0.0945"`) | `1.20 mm` (`0.0472"`) | `3/32"` sanded mosaic grout joint |
 
 ### 3. Concave Reflex Angle & Waist Fracture Check (`detectConcaveAngles`)
@@ -99,7 +101,7 @@ const graph = extractSharedHalfEdgeGraph(
 // graph.duplicateEdgesEliminated => 7 double-cut interior segments removed
 
 const inset = computeKerfInsetPolygon(graph.regionLoops[0].vertices, {
-  kerfMm: 0.9, // 0.45 mm per-piece copper foil shear allowance
+  kerfMm: 0.8, // 0.40 mm per-piece copper foil shear allowance
 });
 
 const fracture = detectConcaveAngles(graph.regionLoops[0].vertices);

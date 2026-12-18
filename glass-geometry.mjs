@@ -16,29 +16,45 @@ export const MM_PER_INCH = 25.4;
  * (`perPieceInsetMm = kerfMm / 2`) along shared interior solder/came joints.
  */
 export const FOIL_ALLOWANCE_PRESETS = Object.freeze({
+  "cartoon-centerline": {
+    mode: "cartoon-centerline",
+    label: "Cartoon Centerline (0.00 mm Uncut Layout)",
+    kerfMm: 0.0,
+    kerfInches: 0.0,
+    perPieceInsetMm: 0.0,
+    perPieceInsetInches: 0.0,
+  },
   "copper-foil-standard": {
     mode: "copper-foil-standard",
-    label: '7/32" Standard Copper Foil Shears',
-    kerfMm: 0.9,
-    kerfInches: 0.0354,
-    perPieceInsetMm: 0.45,
-    perPieceInsetInches: 0.0177,
+    label: 'Copper Foil Pattern Shears (0.80 mm / 1/32")',
+    kerfMm: 0.8,
+    kerfInches: 0.0315,
+    perPieceInsetMm: 0.4,
+    perPieceInsetInches: 0.0157,
   },
   "copper-foil-heavy": {
     mode: "copper-foil-heavy",
-    label: '1/4" Heavy Foil / Textured Glass',
+    label: 'Heavy Foil / Ripple Glass (1.20 mm / 3/64")',
     kerfMm: 1.2,
     kerfInches: 0.0472,
     perPieceInsetMm: 0.6,
     perPieceInsetInches: 0.0236,
   },
+  "lead-came-standard": {
+    mode: "lead-came-standard",
+    label: 'Standard Lead Came Heart (1.60 mm / 1/16")',
+    kerfMm: 1.6,
+    kerfInches: 0.063,
+    perPieceInsetMm: 0.8,
+    perPieceInsetInches: 0.0315,
+  },
   "lead-came": {
     mode: "lead-came",
-    label: '5/64" Lead Came Heart Allowance',
-    kerfMm: 2.0,
-    kerfInches: 0.0787,
-    perPieceInsetMm: 1.0,
-    perPieceInsetInches: 0.0394,
+    label: 'Heavy Lead Came Heart (1.80 mm / 0.071")',
+    kerfMm: 1.8,
+    kerfInches: 0.0709,
+    perPieceInsetMm: 0.9,
+    perPieceInsetInches: 0.0354,
   },
   "mosaic-grout": {
     mode: "mosaic-grout",
@@ -502,18 +518,252 @@ export function extractSharedHalfEdgeGraph(
   };
 }
 
+function pointToSegmentDist(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-18) return Math.hypot(p.x - a.x, p.y - a.y);
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+function analyzeNonAdjacentSegmentConflict(a1, a2, b1, b2, eps) {
+  if (
+    Math.max(a1.x, a2.x) + eps < Math.min(b1.x, b2.x) ||
+    Math.max(b1.x, b2.x) + eps < Math.min(a1.x, a2.x) ||
+    Math.max(a1.y, a2.y) + eps < Math.min(b1.y, b2.y) ||
+    Math.max(b1.y, b2.y) + eps < Math.min(a1.y, a2.y)
+  ) {
+    return null;
+  }
+
+  const adx = a2.x - a1.x;
+  const ady = a2.y - a1.y;
+  const bdx = b2.x - b1.x;
+  const bdy = b2.y - b1.y;
+  const lenA = Math.hypot(adx, ady);
+  const lenB = Math.hypot(bdx, bdy);
+
+  if (lenA <= eps || lenB <= eps) {
+    const close =
+      pointToSegmentDist(a1, b1, b2) <= eps ||
+      pointToSegmentDist(a2, b1, b2) <= eps ||
+      pointToSegmentDist(b1, a1, a2) <= eps ||
+      pointToSegmentDist(b2, a1, a2) <= eps;
+    return close ? { type: "touch", overlapLength: 0 } : null;
+  }
+
+  // Signed perpendicular distances from endpoints to opposite segment supporting lines
+  const dB1 = (adx * (b1.y - a1.y) - ady * (b1.x - a1.x)) / lenA;
+  const dB2 = (adx * (b2.y - a1.y) - ady * (b2.x - a1.x)) / lenA;
+  const dA1 = (bdx * (a1.y - b1.y) - bdy * (a1.x - b1.x)) / lenB;
+  const dA2 = (bdx * (a2.y - b1.y) - bdy * (a2.x - b1.x)) / lenB;
+
+  // Test collinearity relative to the longer segment to avoid short-edge angle amplification
+  const aIsLonger = lenA >= lenB;
+  const collinear = aIsLonger
+    ? Math.abs(dB1) <= eps && Math.abs(dB2) <= eps
+    : Math.abs(dA1) <= eps && Math.abs(dA2) <= eps;
+
+  if (collinear) {
+    const ox = aIsLonger ? a1.x : b1.x;
+    const oy = aIsLonger ? a1.y : b1.y;
+    const ux = aIsLonger ? adx / lenA : bdx / lenB;
+    const uy = aIsLonger ? ady / lenA : bdy / lenB;
+    const longLen = aIsLonger ? lenA : lenB;
+    const s1 = aIsLonger
+      ? (b1.x - ox) * ux + (b1.y - oy) * uy
+      : (a1.x - ox) * ux + (a1.y - oy) * uy;
+    const s2 = aIsLonger
+      ? (b2.x - ox) * ux + (b2.y - oy) * uy
+      : (a2.x - ox) * ux + (a2.y - oy) * uy;
+    const lo = Math.max(0, Math.min(s1, s2));
+    const hi = Math.min(longLen, Math.max(s1, s2));
+    if (hi - lo > eps) {
+      return { type: "collinear-overlap", overlapLength: hi - lo };
+    }
+    if (hi >= lo - eps) {
+      return { type: "touch", overlapLength: 0 };
+    }
+    return null;
+  }
+
+  // Strict proper interior crossing
+  if (dB1 * dB2 < 0 && dA1 * dA2 < 0) {
+    return { type: "crossing", overlapLength: 0 };
+  }
+
+  // Endpoint-on-segment contact or coincident non-adjacent vertices
+  if (
+    pointToSegmentDist(b1, a1, a2) <= eps ||
+    pointToSegmentDist(b2, a1, a2) <= eps ||
+    pointToSegmentDist(a1, b1, b2) <= eps ||
+    pointToSegmentDist(a2, b1, b2) <= eps
+  ) {
+    return { type: "touch", overlapLength: 0 };
+  }
+
+  return null;
+}
+
+function inspectPolygonSelfIntersections(pts, eps) {
+  const n = pts.length;
+  let collinearOverlapCount = 0;
+  let crossingCount = 0;
+  let touchCount = 0;
+  let adjacentFoldBackCount = 0;
+  const conflicts = [];
+
+  for (let i = 0; i < n; i++) {
+    const a1 = pts[i];
+    const a2 = pts[(i + 1) % n];
+
+    // Check adjacent edge for 180-degree fold-back overlap
+    const nextPt = pts[(i + 2) % n];
+    const adx = a2.x - a1.x;
+    const ady = a2.y - a1.y;
+    const bdx = nextPt.x - a2.x;
+    const bdy = nextPt.y - a2.y;
+    const lenA = Math.hypot(adx, ady);
+    const lenB = Math.hypot(bdx, bdy);
+    if (lenA > eps && lenB > eps) {
+      const dot = adx * bdx + ady * bdy;
+      if (dot < 0) {
+        const foldDist =
+          lenA <= lenB
+            ? pointToSegmentDist(a1, a2, nextPt)
+            : pointToSegmentDist(nextPt, a1, a2);
+        if (foldDist <= eps) {
+          adjacentFoldBackCount++;
+          conflicts.push({
+            edgeA: i,
+            edgeB: (i + 1) % n,
+            type: "adjacent-fold-back",
+            overlapLength: roundTo(Math.min(lenA, lenB), 4),
+          });
+        }
+      }
+    }
+
+    // Check every non-adjacent edge pair (i < j)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const b1 = pts[j];
+      const b2 = pts[(j + 1) % n];
+      const hit = analyzeNonAdjacentSegmentConflict(a1, a2, b1, b2, eps);
+      if (hit) {
+        if (hit.type === "collinear-overlap") collinearOverlapCount++;
+        else if (hit.type === "crossing") crossingCount++;
+        else touchCount++;
+        conflicts.push({
+          edgeA: i,
+          edgeB: j,
+          type: hit.type,
+          overlapLength: roundTo(hit.overlapLength, 4),
+        });
+      }
+    }
+  }
+
+  return {
+    selfIntersects: conflicts.length > 0,
+    totalConflictCount: conflicts.length,
+    collinearOverlapCount,
+    crossingCount,
+    touchCount,
+    adjacentFoldBackCount,
+    conflicts,
+  };
+}
+
+function isPointInOrOnPolygon(p, poly, eps) {
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    if (pointToSegmentDist(p, poly[i], poly[(i + 1) % n]) <= eps) {
+      return true;
+    }
+  }
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersects =
+      (yi > p.y) !== (yj > p.y) &&
+      p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function segmentsStrictlyCross(a1, a2, b1, b2, eps) {
+  if (
+    Math.max(a1.x, a2.x) < Math.min(b1.x, b2.x) - eps ||
+    Math.max(b1.x, b2.x) < Math.min(a1.x, a2.x) - eps ||
+    Math.max(a1.y, a2.y) < Math.min(b1.y, b2.y) - eps ||
+    Math.max(b1.y, b2.y) < Math.min(a1.y, a2.y) - eps
+  ) {
+    return false;
+  }
+  const adx = a2.x - a1.x;
+  const ady = a2.y - a1.y;
+  const bdx = b2.x - b1.x;
+  const bdy = b2.y - b1.y;
+  const lenA = Math.hypot(adx, ady);
+  const lenB = Math.hypot(bdx, bdy);
+  if (lenA <= eps || lenB <= eps) return false;
+
+  const dB1 = (adx * (b1.y - a1.y) - ady * (b1.x - a1.x)) / lenA;
+  const dB2 = (adx * (b2.y - a1.y) - ady * (b2.x - a1.x)) / lenA;
+  const dA1 = (bdx * (a1.y - b1.y) - bdy * (a1.x - b1.x)) / lenB;
+  const dA2 = (bdx * (a2.y - b1.y) - bdy * (a2.x - b1.x)) / lenB;
+  return (
+    Math.abs(dB1) > eps &&
+    Math.abs(dB2) > eps &&
+    Math.abs(dA1) > eps &&
+    Math.abs(dA2) > eps &&
+    dB1 * dB2 < 0 &&
+    dA1 * dA2 < 0
+  );
+}
+
+function insetEscapesOriginalPolygon(insetPts, origPts, eps) {
+  const n = insetPts.length;
+  const m = origPts.length;
+  for (let i = 0; i < n; i++) {
+    const a = insetPts[i];
+    const b = insetPts[(i + 1) % n];
+    if (!isPointInOrOnPolygon(a, origPts, eps)) return true;
+    const mid = { x: 0.5 * (a.x + b.x), y: 0.5 * (a.y + b.y) };
+    if (!isPointInOrOnPolygon(mid, origPts, eps)) return true;
+    for (let j = 0; j < m; j++) {
+      if (segmentsStrictlyCross(a, b, origPts[j], origPts[(j + 1) % m], eps)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * 2. Copper Foil & Lead Came Miter-Limited Vertex Bisector Polygon Inset
  *
  * Offsets each polygon edge inward along its true interior normal (automatically
  * normalized for CW or CCW winding via signed shoelace area). Supports uniform
  * kerf presets (`kerfMm / 2` per piece) or per-edge custom insets (e.g. `0` on
- * outer frame borders, `0.45 mm` on shared copper-foil interior seams).
+ * outer frame borders, `0.40 mm` on shared copper-foil interior seams).
+ *
+ * Detects full polygon collapse as well as narrow-neck pinch-offs, non-adjacent
+ * edge overlaps, and self-intersections. When a single valid cut contour cannot
+ * be produced, flags `collapsed: true` (and `requiresSplit: true` for pinch-off /
+ * self-intersection cases) and clears single-path cut outputs (`vertices: []`,
+ * `svgPolygonPoints: ""`, `svgPath: ""`).
  */
 export function computeKerfInsetPolygon(
   vertices,
   {
-    kerfMm = 0.9,
+    kerfMm = 0.8,
     insetDistance = null,
     unitsPerMm = 1,
     edgeInsets = null,
@@ -528,6 +778,19 @@ export function computeKerfInsetPolygon(
   if (n < 3) {
     throw new RangeError("computeKerfInsetPolygon requires at least 3 distinct vertices.");
   }
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of rawPts) {
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const geomScale = Math.max(1, Math.hypot(maxX - minX, maxY - minY));
+  const eps = 1e-7 * geomScale;
 
   const signedAreaOrig = signedPolygonArea(rawPts);
   const orientation = signedAreaOrig >= 0 ? 1 : -1;
@@ -554,6 +817,7 @@ export function computeKerfInsetPolygon(
     edges.push({ tx, ty, nx, ny, d, len });
   }
 
+  const rawInsetVertices = [];
   const insetVertices = [];
   let miterClampedCount = 0;
 
@@ -595,41 +859,87 @@ export function computeKerfInsetPolygon(
       miterClampedCount++;
     }
 
+    const rawX = p.x + shiftX;
+    const rawY = p.y + shiftY;
+    rawInsetVertices.push({ x: rawX, y: rawY });
     insetVertices.push({
-      x: roundTo(p.x + shiftX, 4),
-      y: roundTo(p.y + shiftY, 4),
+      x: roundTo(rawX, 4),
+      y: roundTo(rawY, 4),
     });
   }
 
+  const signedAreaRaw = signedPolygonArea(rawInsetVertices);
   const signedAreaAfter = signedPolygonArea(insetVertices);
   let edgeInverted = false;
   for (let i = 0; i < n; i++) {
     const nextIdx = (i + 1) % n;
+    const rawDx = rawInsetVertices[nextIdx].x - rawInsetVertices[i].x;
+    const rawDy = rawInsetVertices[nextIdx].y - rawInsetVertices[i].y;
     const dx = insetVertices[nextIdx].x - insetVertices[i].x;
     const dy = insetVertices[nextIdx].y - insetVertices[i].y;
-    if (dx * edges[i].tx + dy * edges[i].ty <= 1e-6) {
+    if (
+      rawDx * edges[i].tx + rawDy * edges[i].ty <= 1e-6 ||
+      dx * edges[i].tx + dy * edges[i].ty <= 1e-6
+    ) {
       edgeInverted = true;
       break;
     }
   }
 
-  const collapsed =
-    edgeInverted ||
-    Math.abs(signedAreaAfter) < 1e-6 ||
-    Math.sign(signedAreaAfter) !== orientation;
+  const serializedVertices = insetVertices.map((v) => ({
+    x: roundTo(v.x, 3),
+    y: roundTo(v.y, 3),
+  }));
+  const signedAreaSerialized = signedPolygonArea(serializedVertices);
+  const serializedSelfCheck = inspectPolygonSelfIntersections(serializedVertices, eps);
 
+  const areaCollapsed =
+    Math.abs(signedAreaRaw) < 1e-6 ||
+    Math.sign(signedAreaRaw) !== orientation ||
+    Math.abs(signedAreaAfter) < 1e-6 ||
+    Math.sign(signedAreaAfter) !== orientation ||
+    Math.abs(signedAreaSerialized) < 1e-6 ||
+    Math.sign(signedAreaSerialized) !== orientation;
+
+  const rawSelfCheck = inspectPolygonSelfIntersections(rawInsetVertices, eps);
+  const roundedSelfCheck = inspectPolygonSelfIntersections(insetVertices, eps);
+  const selfCheck = rawSelfCheck.selfIntersects
+    ? rawSelfCheck
+    : roundedSelfCheck.selfIntersects
+      ? roundedSelfCheck
+      : serializedSelfCheck;
+
+  const allNonNegativeInsets = edges.every((e) => e.d >= -1e-9);
+  const escapedOriginal =
+    allNonNegativeInsets && insetEscapesOriginalPolygon(rawInsetVertices, rawPts, eps);
+
+  const requiresSplit =
+    selfCheck.selfIntersects || (!edgeInverted && !areaCollapsed && escapedOriginal);
+  const collapsed = edgeInverted || areaCollapsed || requiresSplit;
+  const collapseReason = !collapsed
+    ? null
+    : requiresSplit
+      ? "split-required-self-intersection"
+      : "polygon-collapsed";
+
+  const validVertices = collapsed ? [] : insetVertices;
   const insetArea = collapsed ? 0 : roundTo(Math.abs(signedAreaAfter), 4);
 
   return {
     insetDistanceUsed: roundTo(defaultInset, 4),
-    vertices: insetVertices,
+    vertices: validVertices,
     originalArea: roundTo(originalArea, 4),
     insetArea,
     areaRemoved: roundTo(Math.max(0, originalArea - insetArea), 4),
     miterClampedCount,
     collapsed,
-    svgPolygonPoints: insetVertices.map((v) => `${v.x},${v.y}`).join(" "),
-    svgPath: pointsToSvgPath(insetVertices, true),
+    requiresSplit,
+    selfIntersects: selfCheck.selfIntersects,
+    nonAdjacentOverlapCount: selfCheck.collinearOverlapCount,
+    selfIntersectionCount: selfCheck.totalConflictCount,
+    collapseReason,
+    svgPolygonPoints: collapsed ? "" : validVertices.map((v) => `${v.x},${v.y}`).join(" "),
+    svgPath: collapsed ? "" : pointsToSvgPath(validVertices, true),
   };
 }
 
@@ -1098,14 +1408,14 @@ function runCliDemo() {
     outerPerimeterLength: graph.outerPerimeterLength,
   });
 
-  console.log("\n=== 2. Copper Foil (0.9 mm) vs Lead Came (2.0 mm) Kerf Polygon Inset ===");
+  console.log("\n=== 2. Copper Foil (0.80 mm) vs Lead Came (1.60 / 1.80 mm) Kerf Polygon Inset ===");
   const piece = [
     { x: 0, y: 0 },
     { x: 60, y: 0 },
     { x: 60, y: 40 },
     { x: 0, y: 40 },
   ];
-  console.log("Standard 0.9 mm foil shear inset:", computeKerfInsetPolygon(piece, { kerfMm: 0.9 }));
+  console.log("Standard 0.80 mm foil shear inset:", computeKerfInsetPolygon(piece, { kerfMm: 0.8 }));
   console.log("14-piece window growth without kerf:", estimateUncompensatedPanelGrowth({ pieceCountAcross: 14 }));
 
   console.log("\n=== 3. Concave L-Notch Fracture Detector (270° Reflex Corner) ===");

@@ -80,14 +80,21 @@ test("extractSharedHalfEdgeGraph handles 4-way X-junctions, floating islands, an
 });
 
 test("foilAllowanceMm presets and uncompensated panel growth match stained-glass shop standards", () => {
-  assert.equal(FOIL_ALLOWANCE_PRESETS["copper-foil-standard"].kerfMm, 0.9);
+  assert.equal(FOIL_ALLOWANCE_PRESETS["cartoon-centerline"].kerfMm, 0.0);
+  assert.equal(FOIL_ALLOWANCE_PRESETS["copper-foil-standard"].kerfMm, 0.8);
+  assert.equal(FOIL_ALLOWANCE_PRESETS["copper-foil-standard"].perPieceInsetMm, 0.4);
+
   const heavy = foilAllowanceMm("copper-foil-heavy");
   assert.equal(heavy.kerfMm, 1.2);
   assert.equal(heavy.perPieceInsetMm, 0.6);
 
+  const leadStd = foilAllowanceMm("lead-came-standard");
+  assert.equal(leadStd.kerfMm, 1.6);
+  assert.equal(leadStd.perPieceInsetMm, 0.8);
+
   const lead = foilAllowanceMm("lead-came");
-  assert.equal(lead.kerfMm, 2.0);
-  assert.equal(lead.perPieceInsetMm, 1.0);
+  assert.equal(lead.kerfMm, 1.8);
+  assert.equal(lead.perPieceInsetMm, 0.9);
 
   const custom = foilAllowanceMm(1.5);
   assert.equal(custom.perPieceInsetMm, 0.75);
@@ -97,7 +104,7 @@ test("foilAllowanceMm presets and uncompensated panel growth match stained-glass
     preset: "copper-foil-standard",
   });
   assert.equal(growth.interiorSeams, 13);
-  assert.equal(growth.growthMm, 11.7);
+  assert.equal(growth.growthMm, 10.4);
   assert.equal(growth.exceedsQuarterInch, true);
 });
 
@@ -110,20 +117,20 @@ test("computeKerfInsetPolygon is winding-invariant, supports per-edge insets, cl
   ];
   const rectCCW = [...rectCW].reverse();
 
-  const insetCW = computeKerfInsetPolygon(rectCW, { kerfMm: 0.9 });
-  const insetCCW = computeKerfInsetPolygon(rectCCW, { kerfMm: 0.9 });
+  const insetCW = computeKerfInsetPolygon(rectCW, { kerfMm: 0.8 });
+  const insetCCW = computeKerfInsetPolygon(rectCCW, { kerfMm: 0.8 });
 
   assert.equal(insetCW.collapsed, false);
-  assert.equal(insetCW.insetArea, 2310.81); // (60 - 0.9) * (40 - 0.9) = 59.1 * 39.1 = 2310.81
-  assert.equal(insetCCW.insetArea, 2310.81);
+  assert.equal(insetCW.insetArea, 2320.64); // (60 - 0.8) * (40 - 0.8) = 59.2 * 39.2 = 2320.64
+  assert.equal(insetCCW.insetArea, 2320.64);
   assert.ok(signedPolygonArea(rectCW) > 0);
 
-  // Corner piece with 0 inset on top/left wood frame edges and 0.45 mm on right/bottom interior seams
+  // Corner piece with 0 inset on top/left wood frame edges and 0.40 mm on right/bottom interior seams
   const borderPiece = computeKerfInsetPolygon(rectCW, {
-    kerfMm: 0.9,
-    edgeInsets: [0, 0.45, 0.45, 0],
+    kerfMm: 0.8,
+    edgeInsets: [0, 0.4, 0.4, 0],
   });
-  assert.equal(borderPiece.insetArea, 59.55 * 39.55);
+  assert.equal(borderPiece.insetArea, 2360.16);
 
   // Needle-acute triangle corner triggers miter limit clamping
   const needle = [
@@ -150,7 +157,131 @@ test("computeKerfInsetPolygon is winding-invariant, supports per-edge insets, cl
   ];
   const collapsedSliver = computeKerfInsetPolygon(sliver, { kerfMm: 0.9 });
   assert.equal(collapsedSliver.collapsed, true);
+  assert.equal(collapsedSliver.requiresSplit, false);
   assert.equal(collapsedSliver.insetArea, 0);
+  assert.equal(collapsedSliver.vertices.length, 0);
+  assert.equal(collapsedSliver.svgPath, "");
+  assert.equal(collapsedSliver.svgPolygonPoints, "");
+
+  // Sub-millimeter sliver whose 3-decimal serialized SVG rounds to zero enclosed area must also collapse
+  const roundedZeroSliver = [
+    { x: 0, y: 0 },
+    { x: 40, y: 0 },
+    { x: 40, y: 0.8004 },
+    { x: 0, y: 0.8004 },
+  ];
+  const roundedZeroRes = computeKerfInsetPolygon(roundedZeroSliver, { kerfMm: 0.8 });
+  assert.equal(roundedZeroRes.collapsed, true);
+  assert.equal(roundedZeroRes.svgPath, "");
+});
+
+test("computeKerfInsetPolygon flags narrow-neck pinch-off and non-adjacent overlaps while preserving wide-neck connectivity (CW & CCW)", () => {
+  const makeDumbbell = (neckWidth) => {
+    const yTop = 2 - neckWidth / 2;
+    const yBot = 2 + neckWidth / 2;
+    return [
+      { x: 0, y: 0 },
+      { x: 4, y: 0 },
+      { x: 4, y: yTop },
+      { x: 8, y: yTop },
+      { x: 8, y: 0 },
+      { x: 12, y: 0 },
+      { x: 12, y: 4 },
+      { x: 8, y: 4 },
+      { x: 8, y: yBot },
+      { x: 4, y: yBot },
+      { x: 4, y: 4 },
+      { x: 0, y: 4 },
+    ];
+  };
+
+  const rotatePoly = (pts, deg) => {
+    const rad = (deg * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    return pts.map((p) => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
+  };
+
+  // Narrow 0.6 mm neck (< 0.9 mm total kerf) pinches off in both CW and CCW orientations
+  for (const pts of [makeDumbbell(0.6), [...makeDumbbell(0.6)].reverse()]) {
+    const res = computeKerfInsetPolygon(pts, { kerfMm: 0.9 });
+    assert.equal(res.collapsed, true);
+    assert.equal(res.requiresSplit, true);
+    assert.equal(res.selfIntersects, true);
+    assert.equal(res.nonAdjacentOverlapCount, 2);
+    assert.equal(res.collapseReason, "split-required-self-intersection");
+    assert.equal(res.insetArea, 0);
+    assert.deepEqual(res.vertices, []);
+    assert.equal(res.svgPolygonPoints, "");
+    assert.equal(res.svgPath, "");
+  }
+
+  // Exact tangent pinch-off (0.9 mm neck === 0.9 mm total kerf) also requires splitting
+  for (const pts of [makeDumbbell(0.9), [...makeDumbbell(0.9)].reverse()]) {
+    const res = computeKerfInsetPolygon(pts, { kerfMm: 0.9 });
+    assert.equal(res.collapsed, true);
+    assert.equal(res.requiresSplit, true);
+    assert.equal(res.selfIntersects, true);
+    assert.equal(res.vertices.length, 0);
+    assert.equal(res.svgPath, "");
+  }
+
+  // Wide 1.2 mm neck (> 0.9 mm total kerf) stays a single valid connected contour (CW & CCW)
+  for (const pts of [makeDumbbell(1.2), [...makeDumbbell(1.2)].reverse()]) {
+    const res = computeKerfInsetPolygon(pts, { kerfMm: 0.9 });
+    assert.equal(res.collapsed, false);
+    assert.equal(res.requiresSplit, false);
+    assert.equal(res.selfIntersects, false);
+    assert.equal(res.nonAdjacentOverlapCount, 0);
+    assert.equal(res.selfIntersectionCount, 0);
+    assert.equal(res.collapseReason, null);
+    assert.equal(res.insetArea, 20.69);
+    assert.equal(res.vertices.length, 12);
+    assert.ok(res.svgPath.startsWith("M "));
+    assert.ok(res.svgPolygonPoints.length > 0);
+  }
+
+  // Rotation-invariant narrow-neck detection (37 deg rotated dumbbell, CW & CCW)
+  const rotNarrow = rotatePoly(makeDumbbell(0.6), 37);
+  for (const pts of [rotNarrow, [...rotNarrow].reverse()]) {
+    const res = computeKerfInsetPolygon(pts, { kerfMm: 0.9 });
+    assert.equal(res.collapsed, true);
+    assert.equal(res.requiresSplit, true);
+    assert.equal(res.selfIntersects, true);
+    assert.equal(res.vertices.length, 0);
+    assert.equal(res.svgPath, "");
+  }
+
+  const rotWide = rotatePoly(makeDumbbell(1.2), 37);
+  for (const pts of [rotWide, [...rotWide].reverse()]) {
+    const res = computeKerfInsetPolygon(pts, { kerfMm: 0.9 });
+    assert.equal(res.collapsed, false);
+    assert.equal(res.requiresSplit, false);
+    assert.equal(res.selfIntersects, false);
+    assert.ok(Math.abs(res.insetArea - 20.69) < 0.01);
+  }
+
+  // Non-collinear transverse crossing pinch-off (V-notch hourglass, 0.6 mm waist, CW & CCW)
+  const hourglass = [
+    { x: 0, y: 0 },
+    { x: 4, y: 0 },
+    { x: 6, y: 1.7 },
+    { x: 8, y: 0 },
+    { x: 12, y: 0 },
+    { x: 12, y: 4 },
+    { x: 8, y: 4 },
+    { x: 6, y: 2.3 },
+    { x: 4, y: 4 },
+    { x: 0, y: 4 },
+  ];
+  for (const pts of [hourglass, [...hourglass].reverse()]) {
+    const res = computeKerfInsetPolygon(pts, { kerfMm: 0.9 });
+    assert.equal(res.collapsed, true);
+    assert.equal(res.requiresSplit, true);
+    assert.equal(res.selfIntersects, true);
+    assert.equal(res.vertices.length, 0);
+    assert.equal(res.svgPath, "");
+  }
 });
 
 test("detectConcaveAngles flags reflex interior corners (>195°) and narrow-waist snap hazards", () => {
